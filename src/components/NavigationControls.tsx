@@ -15,8 +15,6 @@ import { ShareLocationButton } from "./ShareLocationButton";
 interface NavigationControlsProps {
   mapRef: React.RefObject<MapRef | null>;
   onGeolocate: () => void;
-  bearing: number;
-  pitch: number;
 }
 
 // Point names are typed by users; escape them before building the PDF table with innerHTML
@@ -32,9 +30,9 @@ const escapeHtml = (value: string) =>
 export const NavigationControls: React.FC<NavigationControlsProps> = ({
   mapRef,
   onGeolocate,
-  bearing,
-  pitch,
 }) => {
+  // Read here, not passed in: the map container no longer re-renders on every view change
+  const { bearing, pitch } = useMapStore(useShallow((s) => ({ bearing: s.bearing, pitch: s.pitch })));
   const [isCapturing, setIsCapturing] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showCompassMenu, setShowCompassMenu] = useState(false);

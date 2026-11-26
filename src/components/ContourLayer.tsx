@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Source, Layer, useMap } from 'react-map-gl/mapbox';
-import { generateContours } from '../utils/TurfContourProvider';
+import { computeIsolines, contourBreaks, sampleGrid } from '../utils/TurfContourProvider';
 import { useMapStore } from '../store/useMapStore';
 import { useShallow } from 'zustand/react/shallow';
 import type { FeatureCollection, LineString, MultiLineString } from 'geojson';
@@ -18,53 +18,69 @@ export const ContourLayer = () => {
     const map = mapRef.getMap();
     if (!map) return;
 
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let running: AbortController | null = null;
+    // The view the shown lines were made for: the map fires `idle` after drawing them, which
+    // must not start the same work again
+    let doneFor = '';
+
     const updateContours = () => {
       // Check if map style is loaded
       if (!map.isStyleLoaded()) return;
 
-      // Check if terrain is loaded or we can get elevation
-      // Also check bounds
       const bounds = map.getBounds();
       const zoom = map.getZoom();
 
       // Performance Optimization: Only generate contours if zoom level is sufficient
       // Generating contours for the whole world at zoom 0 is extremely heavy
-      if (bounds && zoom >= 11) {
-        // Debounce: Clear previous timeout
-        if ((window as any)._contourTimeout) clearTimeout((window as any)._contourTimeout);
-        
-        // Use a shorter debounce for responsiveness, but check moving state
-        (window as any)._contourTimeout = setTimeout(() => {
-            // Further optimization: Check if map is still moving
-            if (map.isMoving() || map.isZooming()) return;
-
-            // Generate contours in a non-blocking way if possible (using requestIdleCallback if available)
-            const runGeneration = () => {
-                const data = generateContours(map, bounds, contourInterval);
-                if (data) setContours(data);
-            };
-
-            if ('requestIdleCallback' in window) {
-                (window as any).requestIdleCallback(runGeneration);
-            } else {
-                setTimeout(runGeneration, 0);
-            }
-        }, 300); // 300ms is a good balance between responsiveness and performance
-      } else {
+      if (!bounds || zoom < 11) {
+        running?.abort();
+        doneFor = '';
         setContours(null); // Clear contours if zoomed out too far to save memory
+        return;
       }
+
+      const key = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(), contourInterval]
+        .map((v) => v.toFixed(5))
+        .join(',');
+      if (key === doneFor) return;
+
+      // Debounce, then start over: a newer view replaces work still running for an older one
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (map.isMoving() || map.isZooming()) return;
+        running?.abort();
+        const job = new AbortController();
+        running = job;
+
+        // Elevations in short slices (taps and drags get through), the lines in a worker
+        const grid = await sampleGrid(map, bounds, { isMobile: window.innerWidth < 768, signal: job.signal });
+        if (!grid || job.signal.aborted) return;
+        const data = await computeIsolines(grid, contourBreaks(grid.min, grid.max, contourInterval));
+        if (job.signal.aborted) return;
+        doneFor = key;
+        if (data) setContours(data);
+      }, 300); // 300ms is a good balance between responsiveness and performance
     };
 
     // Listen for source data loading (specifically DEM)
     const handleSourceData = (e: any) => {
         if (e.sourceId === 'mapbox-dem' && e.isSourceLoaded) {
+            // New terrain tiles: the same view may now have better elevations
+            doneFor = '';
             updateContours();
         }
     };
 
+    // A new move makes running work useless
+    const handleMoveStart = () => {
+      clearTimeout(timer);
+      running?.abort();
+    };
+
     // Update on moveend to avoid constant re-calculation
+    map.on('movestart', handleMoveStart);
     map.on('moveend', updateContours);
-    
     map.on('idle', updateContours);
     map.on('styledata', updateContours);
     map.on('sourcedata', handleSourceData);
@@ -75,6 +91,9 @@ export const ContourLayer = () => {
     }
 
     return () => {
+      clearTimeout(timer);
+      running?.abort();
+      map.off('movestart', handleMoveStart);
       map.off('moveend', updateContours);
       map.off('idle', updateContours);
       map.off('styledata', updateContours);

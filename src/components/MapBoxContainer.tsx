@@ -163,11 +163,10 @@ const MapBoxContainerComponent = ({
   const internalRef = useRef<MapRef>(null);
   const mapRef = externalRef || internalRef;
 
+  // The view (center, zoom, pitch, bearing) is not read here: it changes on every map move,
+  // and reading it would re-render this whole tree while panning. The map keeps its own view;
+  // the store is synced below without re-rendering, and the compass reads bearing itself.
   const {
-    center,
-    zoom,
-    pitch,
-    bearing,
     activeView,
     elevationExaggeration,
     mouseControlMode,
@@ -178,16 +177,21 @@ const MapBoxContainerComponent = ({
     mapStyle,
     setCenter,
     setZoom,
-    setPitch,
-    setBearing,
-    setBounds,
+    setMapState,
     triggerFlyTo,
     flyToDestination,
   } = useMapStore(
-    useShallow((s) => ({ center: s.center, zoom: s.zoom, pitch: s.pitch, bearing: s.bearing, activeView: s.activeView, elevationExaggeration: s.elevationExaggeration, mouseControlMode: s.mouseControlMode, interactionMode: s.interactionMode, addRegionPoint: s.addRegionPoint, showContours: s.showContours, showCustomLocations: s.showCustomLocations, mapStyle: s.mapStyle, setCenter: s.setCenter, setZoom: s.setZoom, setPitch: s.setPitch, setBearing: s.setBearing, setBounds: s.setBounds, triggerFlyTo: s.triggerFlyTo, flyToDestination: s.flyToDestination })),
+    useShallow((s) => ({ activeView: s.activeView, elevationExaggeration: s.elevationExaggeration, mouseControlMode: s.mouseControlMode, interactionMode: s.interactionMode, addRegionPoint: s.addRegionPoint, showContours: s.showContours, showCustomLocations: s.showCustomLocations, mapStyle: s.mapStyle, setCenter: s.setCenter, setZoom: s.setZoom, setMapState: s.setMapState, triggerFlyTo: s.triggerFlyTo, flyToDestination: s.flyToDestination })),
   );
 
   const mode = overrideViewMode || activeView;
+  // Where the map opens (later view changes go through the sync below)
+  const [initialView] = useState(() => {
+    const s = useMapStore.getState();
+    return { longitude: s.center[0], latitude: s.center[1], zoom: s.zoom, pitch: mode === "3D" ? s.pitch : 0, bearing: s.bearing };
+  });
+  // POI markers from zoom 10; a boolean, so it re-renders only when crossing that zoom
+  const zoomShowsMarkers = useMapStore((s) => s.zoom >= 10);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [selectedLocation, setSelectedLocation] = useState<any | null>(null);
   const [isPopupVisible, setIsPopupVisible] = useState(false);
@@ -214,7 +218,7 @@ const MapBoxContainerComponent = ({
     return () => cancelAnimationFrame(rafId);
   }, [selectedLocation]);
 
-  const shouldShowMarkers = showCustomLocations && zoom >= 10;
+  const shouldShowMarkers = showCustomLocations && zoomShowsMarkers;
 
   // Points of interest: managed by the admin, readable by everyone, cached for offline
   const poiLocations = usePoiStore((s) => s.locations);
@@ -310,34 +314,26 @@ const MapBoxContainerComponent = ({
     // This prevents "snap back" or "zoom out" glitches when inertia ends
     const map = mapRef.current?.getMap();
     if (map) {
-      setCenter(map.getCenter().toArray() as [number, number]);
-      setZoom(map.getZoom());
-
-      // Sync bearing in all modes
-      setBearing(map.getBearing());
-
-      // Only sync pitch in 3D mode (keep 2D flat)
-      if (mode === "3D") {
-        setPitch(map.getPitch());
-      }
-
-      // Update bounds
+      // One store update (one round of subscribers and one saved copy) instead of five
       const bounds = map.getBounds();
-      if (bounds) {
-        setBounds({
-          north: bounds.getNorth(),
-          south: bounds.getSouth(),
-          east: bounds.getEast(),
-          west: bounds.getWest(),
-        });
-      }
+      setMapState({
+        center: map.getCenter().toArray() as [number, number],
+        zoom: map.getZoom(),
+        // Sync bearing in all modes
+        bearing: map.getBearing(),
+        // Only sync pitch in 3D mode (keep 2D flat)
+        ...(mode === "3D" ? { pitch: map.getPitch() } : {}),
+        ...(bounds
+          ? { bounds: { north: bounds.getNorth(), south: bounds.getSouth(), east: bounds.getEast(), west: bounds.getWest() } }
+          : {}),
+      });
     }
 
     // Add a small delay to ensure we don't snap back immediately after a fling
     setTimeout(() => {
       isInteracting.current = false;
     }, 100);
-  }, [setCenter, setZoom, setPitch, setBearing, setBounds, mode, mapRef]);
+  }, [setMapState, mode, mapRef]);
 
   // Detect mobile device for initial configuration
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -368,29 +364,25 @@ const MapBoxContainerComponent = ({
       if (now - lastStoreUpdate.current >= throttleLimit) {
         lastStoreUpdate.current = now;
 
-        if (evt.originalEvent) {
-          setCenter([evt.viewState.longitude, evt.viewState.latitude]);
-          setZoom(evt.viewState.zoom);
-          setBearing(evt.viewState.bearing); // Always sync bearing (rotation is allowed in 2D)
-
-          // Only update pitch if in 3D mode
-          if (mode === "3D") {
-            setPitch(evt.viewState.pitch);
-          }
-        }
-
+        // One store update per tick (subscribers run once, one saved copy)
         const bounds = evt.target.getBounds();
-        if (bounds) {
-          setBounds({
-            north: bounds.getNorth(),
-            south: bounds.getSouth(),
-            east: bounds.getEast(),
-            west: bounds.getWest(),
-          });
-        }
+        setMapState({
+          ...(evt.originalEvent
+            ? {
+                center: [evt.viewState.longitude, evt.viewState.latitude] as [number, number],
+                zoom: evt.viewState.zoom,
+                bearing: evt.viewState.bearing, // Always sync bearing (rotation is allowed in 2D)
+                // Only update pitch if in 3D mode
+                ...(mode === "3D" ? { pitch: evt.viewState.pitch } : {}),
+              }
+            : {}),
+          ...(bounds
+            ? { bounds: { north: bounds.getNorth(), south: bounds.getSouth(), east: bounds.getEast(), west: bounds.getWest() } }
+            : {}),
+        });
       }
     },
-    [setCenter, setZoom, setPitch, setBearing, setBounds, isMobile, mode, overrideViewMode],
+    [setMapState, isMobile, mode, overrideViewMode],
   );
 
   // Sync Store -> Map (Imperative) - RESTORED to fix view behavior
@@ -402,6 +394,7 @@ const MapBoxContainerComponent = ({
     let rafId: number;
 
     const syncMap = () => {
+      const { center, zoom, pitch, bearing } = useMapStore.getState();
       const c = map.getCenter();
       const z = map.getZoom();
       const p = map.getPitch();
@@ -454,12 +447,22 @@ const MapBoxContainerComponent = ({
       }
     };
 
-    rafId = requestAnimationFrame(syncMap);
+    const schedule = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(syncMap);
+    };
+    schedule();
+    // Another part of the app moved the view (Search, a shared link, the other split-screen
+    // map): follow it, without re-rendering this component
+    const unsubscribe = useMapStore.subscribe((s, prev) => {
+      if (s.center !== prev.center || s.zoom !== prev.zoom || s.pitch !== prev.pitch || s.bearing !== prev.bearing) schedule();
+    });
 
     return () => {
+      unsubscribe();
       cancelAnimationFrame(rafId);
     };
-  }, [center, zoom, pitch, bearing, mode, mapRef]);
+  }, [mode, mapRef]);
 
   const handleMapClick = useCallback(
     (evt: MapMouseEvent) => {
@@ -772,9 +775,11 @@ const MapBoxContainerComponent = ({
 
       // Sync final state to store ONCE when drag ends
       const c = map.getCenter();
-      setCenter([c.lng, c.lat]);
-      setBearing(map.getBearing());
-      if (mode === "3D") setPitch(map.getPitch());
+      setMapState({
+        center: [c.lng, c.lat],
+        bearing: map.getBearing(),
+        ...(mode === "3D" ? { pitch: map.getPitch() } : {}),
+      });
     };
 
     // Prevent context menu on right click to allow panning
@@ -793,7 +798,7 @@ const MapBoxContainerComponent = ({
       window.removeEventListener("mouseup", onMouseUp);
       canvas.removeEventListener("contextmenu", onContextMenu);
     };
-  }, [mouseControlMode, setBearing, setPitch, setCenter, mode]);
+  }, [mouseControlMode, setMapState, mode]);
 
   // Handle Shift + Scroll for Pitch (Tilt)
   useEffect(() => {
@@ -825,13 +830,7 @@ const MapBoxContainerComponent = ({
         // PERFORMANCE: Disable preserveDrawingBuffer on mobile to save memory (prevents force close)
         // Trade-off: Screenshot/Canvas export won't work on mobile, but native OS screenshot works fine.
         preserveDrawingBuffer={!isMobile} 
-        initialViewState={{
-          longitude: center[0],
-          latitude: center[1],
-          zoom: zoom,
-          pitch: mode === "3D" ? pitch : 0,
-          bearing: bearing,
-        }}
+        initialViewState={initialView}
         
         minZoom={2}
         maxZoom={20}
@@ -1189,8 +1188,6 @@ const MapBoxContainerComponent = ({
           <NavigationControls
             mapRef={mapRef}
             onGeolocate={handleGeolocate}
-            bearing={bearing}
-            pitch={pitch}
           />
         )}
       </MapGL>
