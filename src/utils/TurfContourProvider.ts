@@ -1,127 +1,130 @@
-import * as turf from '@turf/turf';
-import mapboxgl from 'mapbox-gl';
-import type { BBox, FeatureCollection, LineString, MultiLineString } from 'geojson';
+import type { LngLatBounds, Map as MapboxMap } from 'mapbox-gl';
+import { isolinesFromGrid, type Contours, type ContourGrid } from './contourMath';
 
-/**
- * Calculates elevation at a given point using Mapbox's queryTerrainElevation
- */
-const getElevation = (map: mapboxgl.Map, lng: number, lat: number): number => {
-  try {
-    // Check if style is loaded to avoid errors
-    if (!map.isStyleLoaded()) return 0;
-    
-    // Check if terrain is active
-    // If not, try to force a check or use a fallback if available?
-    // queryTerrainElevation returns null if terrain is not enabled.
-    
-    const elevationRaw = map.queryTerrainElevation(new mapboxgl.LngLat(lng, lat));
-    
-    // Normalize: Remove exaggeration
-    const terrain = map.getTerrain();
-    const exaggeration = (terrain && typeof terrain.exaggeration === 'number') ? terrain.exaggeration : 1;
-    
-    // Fallback: If elevation is null (which happens in 2D mode usually), we can't do much without external API.
-    // However, we forced terrain with exaggeration 0.001 in MapContainer.
-    // If it still returns null, it might be that the terrain source hasn't loaded fully yet.
-    
-    return (elevationRaw || 0) / exaggeration;
-  } catch {
-    return 0;
-  }
+export { contourBreaks, isolinesFromGrid, type Contours, type ContourGrid } from './contourMath';
+
+// Contour lines for the current view, from the map's terrain (DEM). Two steps, both kept off
+// the critical path of taps and drags (they used to run as one long task of 100–300 ms):
+// 1. sampleGrid: elevations on a grid of points, read from the map (main thread only), in
+//    slices of a few ms that give way to input, and dropped when the map moves again;
+// 2. isolinesFromGrid: the lines themselves (pure maths), in a Web Worker when there is one
+//    (src/workers/contourWorker.ts).
+
+/** Points along the longer side of the view (fewer on phones) */
+export const gridDensity = (isMobile: boolean) => (isMobile ? 40 : 80);
+
+/** Evenly spaced cell centres between a and b, `step` apart */
+const axis = (a: number, b: number, step: number) => {
+  // A small epsilon: 0.2 / 0.005 is 39.999… in floating point
+  const n = Math.max(2, Math.floor((b - a) / step + 1e-9));
+  const pad = (b - a - (n - 1) * step) / 2;
+  return Array.from({ length: n }, (_, i) => a + pad + i * step);
 };
 
+const yieldToInput = () =>
+  new Promise<void>((resolve) => {
+    const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+    if (s?.yield) s.yield().then(resolve, () => setTimeout(resolve, 0));
+    else setTimeout(resolve, 0);
+  });
+
 /**
- * Generates contour lines based on the current map view and terrain data.
- * @param map Mapbox map instance
- * @param bounds Current map bounds
- * @param interval Contour interval in meters
- * @returns GeoJSON FeatureCollection of contour lines
+ * Reads the terrain elevation (metres, without the map's exaggeration) on a grid over the
+ * bounds. Runs in slices of about `sliceMs`; returns null when aborted or the map has no style.
  */
-export const generateContours = (
-  map: mapboxgl.Map,
-  bounds: mapboxgl.LngLatBounds,
-  interval: number
-): FeatureCollection<MultiLineString | LineString> | null => {
-  if (!map || !bounds) return null;
+export const sampleGrid = async (
+  map: MapboxMap,
+  bounds: LngLatBounds,
+  opts: { isMobile: boolean; signal?: AbortSignal; sliceMs?: number },
+): Promise<ContourGrid | null> => {
+  if (!map.isStyleLoaded()) return null;
+  const west = bounds.getWest(), east = bounds.getEast(), south = bounds.getSouth(), north = bounds.getNorth();
+  const step = Math.max(east - west, north - south) / gridDensity(opts.isMobile);
+  if (!(step > 0)) return null;
+  const lngs = axis(west, east, step);
+  const lats = axis(south, north, step);
 
-  // 1. Define the bounding box
-  const bbox: BBox = [
-    bounds.getWest(),
-    bounds.getSouth(),
-    bounds.getEast(),
-    bounds.getNorth(),
-  ];
+  // Once per run, not per point
+  const terrain = map.getTerrain();
+  const exaggeration = terrain && typeof terrain.exaggeration === 'number' && terrain.exaggeration !== 0 ? terrain.exaggeration : 1;
 
-  // 2. Create a point grid
-  // Adjust resolution based on bounds size to balance performance
-  // For a typical view, we want a grid of maybe 50x50 or 100x100 points
-  const width = bounds.getEast() - bounds.getWest();
-  const height = bounds.getNorth() - bounds.getSouth();
-  
-  // Mobile optimization: Use lower resolution
-  const isMobile = window.innerWidth < 768;
-  const gridDensity = isMobile ? 40 : 80; 
-  
-  const resolution = Math.max(width, height) / gridDensity; // Rough dynamic resolution
-  
-  // Use degrees for cellSide if units are degrees, but turf.pointGrid uses units
-  // Let's use 'degrees' to avoid projection issues
-  const options = { units: 'degrees' as const };
-  const grid = turf.pointGrid(bbox, resolution, options);
-
-  // 3. Populate elevation and calculate slope approximation
-  let minElev = Infinity;
-  let maxElev = -Infinity;
-
-  for (const feature of grid.features) {
-    const [lng, lat] = feature.geometry.coordinates;
-    const elevation = getElevation(map, lng, lat);
-    feature.properties = { ...feature.properties, elevation };
-
-    if (elevation < minElev) minElev = elevation;
-    if (elevation > maxElev) maxElev = elevation;
+  const z = new Float64Array(lngs.length * lats.length);
+  let min = Infinity, max = -Infinity;
+  const sliceMs = opts.sliceMs ?? 8;
+  let sliceStart = performance.now();
+  for (let r = 0; r < lats.length; r++) {
+    for (let c = 0; c < lngs.length; c++) {
+      let e = 0;
+      try {
+        e = (map.queryTerrainElevation([lngs[c], lats[r]]) ?? 0) / exaggeration;
+      } catch {
+        e = 0;
+      }
+      z[r * lngs.length + c] = e;
+      if (e < min) min = e;
+      if (e > max) max = e;
+    }
+    if (performance.now() - sliceStart > sliceMs) {
+      await yieldToInput();
+      if (opts.signal?.aborted) return null;
+      sliceStart = performance.now();
+    }
   }
+  if (opts.signal?.aborted || min === Infinity) return null;
+  return { lngs, lats, z, min, max };
+};
 
-  if (minElev === Infinity || maxElev === -Infinity) return null;
+// --- The worker ----------------------------------------------------------------------------------
 
-  // 4. Generate breaks
-  const breaks: number[] = [];
-  // Adjust start to be a multiple of interval
-  const start = Math.floor(minElev / interval) * interval;
-  // Ensure we cover the full range
-  // NOTE: If using strict floating point intervals like 12.5, we must be careful with precision
-  // but turf.isolines handles it reasonably well.
-  for (let i = start; i <= maxElev + interval; i += interval) {
-    breaks.push(i);
-  }
+let worker: Worker | null | undefined;
+const WORKER_TIMEOUT_MS = 15_000;
+let nextId = 0;
+const waiting = new Map<number, (lines: Contours | null) => void>();
 
-  // Ensure breaks are valid numbers and sorted
-  const validBreaks = breaks.filter(b => !isNaN(b)).sort((a, b) => a - b);
-
-  if (validBreaks.length === 0) return null;
-
-  // 5. Create isolines
+const getWorker = (): Worker | null => {
+  if (worker !== undefined) return worker;
   try {
-    const lines = turf.isolines(grid, validBreaks, { zProperty: 'elevation' });
-
-    // 6. Post-process to add "steepness" color property (simulated)
-    // Real slope calculation on vector lines is complex. 
-    // We will assign a color property based on elevation for now, 
-    // or we could sample slope along the line if we had a slope grid.
-    
-    // Let's stick to elevation-based coloring for the "cool to warm" effect
-    // User asked for: "contours close together (distance<x) -> warmer color"
-    // This effectively correlates with slope. 
-    // We can't easily measure distance between contours here.
-    // So we'll color by elevation as a proxy or just return lines.
-    // The renderer can also color by 'elevation' property.
-    
-    // We will add a random "slopeIndex" for demonstration or just keep elevation.
-    // Better: let the renderer handle coloring based on 'elevation' property.
-    
-    return lines;
-  } catch (error) {
-    console.error("Error generating isolines:", error);
-    return null;
+    worker = typeof Worker === 'undefined' ? null : new Worker(new URL('../workers/contourWorker.ts', import.meta.url), { type: 'module' });
+    worker?.addEventListener('message', (e: MessageEvent<{ id: number; lines: Contours | null }>) => {
+      waiting.get(e.data.id)?.(e.data.lines);
+      waiting.delete(e.data.id);
+    });
+    worker?.addEventListener('error', () => {
+      // Not available (old browser, blocked): compute on the main thread from now on
+      worker = null;
+      for (const done of waiting.values()) done(null);
+      waiting.clear();
+    });
+  } catch {
+    worker = null;
   }
+  return worker;
+};
+
+/** The lines of a grid, computed in the worker (or here when there is none) */
+export const computeIsolines = (grid: ContourGrid, breaks: number[]): Promise<Contours | null> => {
+  const w = getWorker();
+  if (!w) return Promise.resolve(isolinesFromGrid(grid, breaks));
+  return new Promise((resolve) => {
+    const id = ++nextId;
+    // A worker that never answers (failed to load) must not leave the contours empty
+    const fallback = setTimeout(() => {
+      if (!waiting.delete(id)) return;
+      worker?.terminate();
+      worker = null;
+      resolve(isolinesFromGrid(grid, breaks));
+    }, WORKER_TIMEOUT_MS);
+    waiting.set(id, (lines) => {
+      clearTimeout(fallback);
+      resolve(lines);
+    });
+    w.postMessage({ id, lngs: grid.lngs, lats: grid.lats, z: grid.z, breaks });
+  });
+};
+
+/** For tests: forget the worker */
+export const resetContourWorker = () => {
+  worker?.terminate();
+  worker = undefined;
+  waiting.clear();
 };

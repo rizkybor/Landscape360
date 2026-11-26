@@ -118,8 +118,6 @@ export const ControlPanel = () => {
     setOpacity,
     activeView,
     setActiveView,
-    pitch,
-    bearing,
     setPitch,
     setBearing,
     mouseControlMode,
@@ -142,7 +140,7 @@ export const ControlPanel = () => {
     setMapStyle,
     setInteractionMode,
   } = useMapStore(
-    useShallow((s) => ({ contourInterval: s.contourInterval, setContourInterval: s.setContourInterval, elevationExaggeration: s.elevationExaggeration, setElevationExaggeration: s.setElevationExaggeration, opacity: s.opacity, setOpacity: s.setOpacity, activeView: s.activeView, setActiveView: s.setActiveView, pitch: s.pitch, bearing: s.bearing, setPitch: s.setPitch, setBearing: s.setBearing, mouseControlMode: s.mouseControlMode, setMouseControlMode: s.setMouseControlMode, showContours: s.showContours, setShowContours: s.setShowContours, showGridDMS: s.showGridDMS, setShowGridDMS: s.setShowGridDMS, gridOpacity: s.gridOpacity, setGridOpacity: s.setGridOpacity, gridStep: s.gridStep, setGridStep: s.setGridStep, showSearch: s.showSearch, setShowSearch: s.setShowSearch, showWeather: s.showWeather, setShowWeather: s.setShowWeather, showCustomLocations: s.showCustomLocations, setShowCustomLocations: s.setShowCustomLocations, mapStyle: s.mapStyle, setMapStyle: s.setMapStyle, setInteractionMode: s.setInteractionMode })),
+    useShallow((s) => ({ contourInterval: s.contourInterval, setContourInterval: s.setContourInterval, elevationExaggeration: s.elevationExaggeration, setElevationExaggeration: s.setElevationExaggeration, opacity: s.opacity, setOpacity: s.setOpacity, activeView: s.activeView, setActiveView: s.setActiveView, setPitch: s.setPitch, setBearing: s.setBearing, mouseControlMode: s.mouseControlMode, setMouseControlMode: s.setMouseControlMode, showContours: s.showContours, setShowContours: s.setShowContours, showGridDMS: s.showGridDMS, setShowGridDMS: s.setShowGridDMS, gridOpacity: s.gridOpacity, setGridOpacity: s.setGridOpacity, gridStep: s.gridStep, setGridStep: s.setGridStep, showSearch: s.showSearch, setShowSearch: s.setShowSearch, showWeather: s.showWeather, setShowWeather: s.setShowWeather, showCustomLocations: s.showCustomLocations, setShowCustomLocations: s.setShowCustomLocations, mapStyle: s.mapStyle, setMapStyle: s.setMapStyle, setInteractionMode: s.setInteractionMode })),
   );
 
   const { isPlotMode, togglePlotMode, setPlotMode, user, subscriptionStatus, userRole, isAdmin } =
@@ -459,6 +457,8 @@ export const ControlPanel = () => {
 
       rafId = requestAnimationFrame(() => {
         const sensitivity = 0.2;
+        // Read when used: subscribing to pitch / bearing re-rendered this panel on every map turn
+        const { bearing, pitch } = useMapStore.getState();
         setBearing(bearing + e.movementX * sensitivity);
         setPitch(Math.min(85, Math.max(0, pitch + e.movementY * sensitivity)));
       });
@@ -478,7 +478,7 @@ export const ControlPanel = () => {
       window.removeEventListener("mouseup", handleUp);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isJoystickDragging, bearing, pitch, setBearing, setPitch]);
+  }, [isJoystickDragging, setBearing, setPitch]);
 
   useEffect(() => {
     // Debounce resize
