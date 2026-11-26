@@ -5,10 +5,13 @@ import { useTrackerStore } from '../store/useTrackerStore';
 import { useTrackerService } from '../services/TrackerService';
 import { TRACKER_CONFIG } from '../types/tracker';
 import type { TrackerPacket } from '../types/tracker';
-import { Signal, WifiOff, MapPin, Mountain } from 'lucide-react';
+import { Signal, WifiOff, MapPin, Mountain, Mail, Phone, Building2, MessageCircle } from 'lucide-react';
 import type { LineLayer } from 'mapbox-gl';
 import { X } from 'lucide-react';
 import { TrackerHistoryViewer } from './TrackerHistoryViewer';
+import { roleLabel, trackerLabel, useTrackerProfiles, type TrackerProfile } from '../lib/trackerProfiles';
+import { whatsappUrl } from '../lib/profileContact';
+import { avatarUrl } from '../lib/avatar';
 
 // --- HELPER: Generate Consistent Color from String ---
 const stringToColor = (str: string) => {
@@ -45,7 +48,7 @@ const toDMS = (deg: number, isLat: boolean): string => {
 };
 
 // --- HELPER: Interpolated Marker for Smooth Movement ---
-const InterpolatedMarker = memo(({ packet, onClick }: { packet: TrackerPacket; onClick: () => void }) => {
+const InterpolatedMarker = memo(({ packet, profile, onClick }: { packet: TrackerPacket; profile: TrackerProfile | null | undefined; onClick: () => void }) => {
   const [position, setPosition] = useState({ lat: packet.lat, lng: packet.lng });
   const [isHovered, setIsHovered] = useState(false); // State for hover visibility
   const [, setTick] = useState(0); // Force re-render for offline status check
@@ -115,7 +118,8 @@ const InterpolatedMarker = memo(({ packet, onClick }: { packet: TrackerPacket; o
   // Unique Identity Color
   // Optimization: Memoize color and initials to prevent re-calculation on every render
   const userColor = useMemo(() => stringToColor(packet.user_id), [packet.user_id]);
-  const userInitials = useMemo(() => getInitials(packet.user_id), [packet.user_id]);
+  const label = trackerLabel(packet.user_id, profile);
+  const userInitials = useMemo(() => getInitials(label), [label]);
 
   // Styling based on User Request
   // Online: Green Dot, Pulse
@@ -171,6 +175,8 @@ const InterpolatedMarker = memo(({ packet, onClick }: { packet: TrackerPacket; o
         >
           {isOffline ? (
             <WifiOff size={18} />
+          ) : profile?.avatarPath ? (
+            <img src={avatarUrl(profile.avatarPath)} alt="" className="w-full h-full rounded-full object-cover" />
           ) : (
             <span className="text-xs tracking-tighter drop-shadow-md">{userInitials}</span>
           )}
@@ -187,8 +193,9 @@ const InterpolatedMarker = memo(({ packet, onClick }: { packet: TrackerPacket; o
         {/* Hover Label */}
         {isHovered && (
             <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-sand-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-xl whitespace-nowrap z-50 border border-sand-700 animate-in fade-in zoom-in-95 duration-200">
-              {packet.user_id}
+              {label}
               <div className="text-[9px] font-normal text-sand-400 mt-0.5 uppercase tracking-wide">
+                  {profile?.name && <span className="font-mono normal-case">{packet.user_id} · </span>}
                   {isOffline ? 'OFFLINE' : (isIdle ? 'IDLE (STATIONARY)' : 'ONLINE (MOVING)')}
               </div>
               {/* Tooltip Arrow */}
@@ -322,10 +329,17 @@ export const LiveTrackerLayer = ({
     };
   }, [viewingSession]);
 
+  // The account behind each tracker (name, email, organization, phone, plan); a hook, so it
+  // stays above the early return below
+  const profiles = useTrackerProfiles(isLiveTrackingEnabled ? Object.keys(trackers) : []);
+
   if (!isLiveTrackingEnabled && !viewingSession) return null;
 
   const activeTrackers = Object.values(trackers);
   const selectedTracker = selectedTrackerId ? trackers[selectedTrackerId] : null;
+  const profileOf = (trackerId: string) => profiles.get(trackerId.toUpperCase());
+  const selectedProfile = selectedTracker ? profileOf(selectedTracker.latestPacket.user_id) : null;
+  const selectedWhatsapp = selectedProfile?.phone ? whatsappUrl(selectedProfile.phone) : null;
 
   const sessionLayerStyle: LineLayer = {
     id: 'tracker-session-line',
@@ -418,6 +432,7 @@ export const LiveTrackerLayer = ({
         <InterpolatedMarker 
           key={tracker.latestPacket.user_id}
           packet={tracker.latestPacket}
+          profile={profileOf(tracker.latestPacket.user_id)}
           onClick={() => selectTracker(tracker.latestPacket.user_id)}
         />
       ))}
@@ -427,7 +442,7 @@ export const LiveTrackerLayer = ({
         <Popup
           longitude={selectedTracker.latestPacket.lng}
           latitude={selectedTracker.latestPacket.lat}
-          anchor="bottom"
+          // No fixed side: with the profile it is taller, so Mapbox puts it where it fits
           offset={25}
           onClose={() => selectTracker(null)}
           closeButton={false}
@@ -451,18 +466,35 @@ export const LiveTrackerLayer = ({
                 {/* Header Section */}
                 <div className="flex items-start gap-3 mb-4">
                     {/* Avatar Badge */}
+                    {selectedProfile?.avatarPath ? (
+                        <img
+                            src={avatarUrl(selectedProfile.avatarPath)}
+                            alt=""
+                            className="w-12 h-12 rounded-full object-cover shadow-lg ring-2 ring-white shrink-0 bg-sand-100"
+                        />
+                    ) : (
                     <div 
                         className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold shadow-lg ring-2 ring-white shrink-0" 
                         style={{ backgroundColor: '#ec4899' }} // Fixed Pink/Magenta as per request
                     >
-                        {getInitials(selectedTracker.latestPacket.user_id)}
+                        {getInitials(trackerLabel(selectedTracker.latestPacket.user_id, selectedProfile))}
                     </div>
+                    )}
                     
                     {/* Title & Status */}
                     <div className="flex flex-col min-w-0 pt-0.5">
-                        <h3 className="font-bold text-sand-800 text-lg leading-tight truncate pr-6 uppercase tracking-wide">
-                            {selectedTracker.latestPacket.user_id}
-                        </h3>
+                        {selectedProfile?.name ? (
+                            <>
+                                <h3 className="font-bold text-sand-800 text-lg leading-tight line-clamp-2 break-words pr-6" title={selectedProfile.name}>
+                                    {selectedProfile.name}
+                                </h3>
+                                <span className="font-mono text-[11px] text-sand-500 truncate pr-6">{selectedTracker.latestPacket.user_id}</span>
+                            </>
+                        ) : (
+                            <h3 className="font-bold text-sand-800 text-lg leading-tight truncate pr-6 uppercase tracking-wide">
+                                {selectedTracker.latestPacket.user_id}
+                            </h3>
+                        )}
                         <div className="flex items-center gap-1.5 mt-1">
                             <span className={`w-2 h-2 rounded-full shrink-0 ${selectedTracker.isOffline ? 'bg-sand-400' : 'bg-forest-700 '}`}></span>
                             <span className="text-[10px] font-bold text-sand-500 uppercase tracking-widest">
@@ -472,6 +504,57 @@ export const LiveTrackerLayer = ({
                     </div>
                 </div>
                 
+                {/* Profile of the account (monitors only; nothing while it loads or when none is found) */}
+                {selectedProfile && (
+                    <div className="mb-4 space-y-1.5 text-xs text-sand-700" data-testid="tracker-profile">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {selectedProfile.plan && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-50 text-gold-700 border border-gold-200">
+                                    {selectedProfile.plan}
+                                </span>
+                            )}
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-forest-50 text-forest-700 border border-forest-200">
+                                {roleLabel(selectedProfile.role)}
+                            </span>
+                        </div>
+                        {selectedProfile.organization && (
+                            <p className="flex items-center gap-1.5 min-w-0">
+                                <Building2 size={13} className="shrink-0 text-sand-400" />
+                                <span className="truncate">{selectedProfile.organization}</span>
+                            </p>
+                        )}
+                        {selectedProfile.email && (
+                            <a href={`mailto:${selectedProfile.email}`} className="flex items-center gap-1.5 min-w-0 hover:text-forest-700">
+                                <Mail size={13} className="shrink-0 text-sand-400" />
+                                <span className="truncate">{selectedProfile.email}</span>
+                            </a>
+                        )}
+                        {selectedProfile.phone && (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <Phone size={13} className="shrink-0 text-sand-400" />
+                                <a href={`tel:${selectedProfile.phone.replace(/[^\d+]/g, '')}`} className="truncate hover:text-forest-700">
+                                    {selectedProfile.phone}
+                                </a>
+                                {selectedWhatsapp && (
+                                    <a
+                                        href={selectedWhatsapp}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="ml-auto shrink-0 flex items-center gap-1 text-[10px] font-bold text-forest-700 hover:underline"
+                                    >
+                                        <MessageCircle size={12} /> WhatsApp
+                                    </a>
+                                )}
+                            </div>
+                        )}
+                        {selectedProfile.matches > 1 && (
+                            <p className="text-[10px] text-gold-700">
+                                {selectedProfile.matches} accounts use this email name; showing the one that shared last.
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 {/* Coordinates Card (Translucent Inner Panel) */}
                 <div className="bg-sand-100/50 p-3 rounded-xl border border-sand-200/50 mb-4 backdrop-blur-sm">
                     <div className="flex items-center gap-2 text-[10px] font-bold text-sand-400 uppercase tracking-wider mb-1.5">
