@@ -16,6 +16,8 @@ import { NativeAppDialog, NATIVE_REASONS, SosAppDialog } from "./NativeAppNotice
 import { AdminActivityFeed } from "./AdminActivityFeed";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { AccountClubs } from "./AccountClubs";
+import { AccountAvatar, ProfilePhotoEditor } from "./ProfilePhoto";
+import { fetchMyAvatarPath } from "../lib/avatar";
 import { FriendsButton } from "./FriendsPanel";
 import { useFriendsStore } from "../store/useFriendsStore";
 import { PLANS, type Plan } from "../lib/adminUsers";
@@ -134,6 +136,19 @@ export const AuthControl = () => {
       .then(setStorageUsage)
       .catch(() => setStorageUsage(null)); // storage migration not run yet
   }, [user, showMenu]);
+
+  // My profile photo (the account button shows it too); null until set or the migration has run
+  const [avatar, setAvatar] = useState<{ userId: string; path: string | null } | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    fetchMyAvatarPath(userId).then((path) => active && setAvatar({ userId, path }));
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  const avatarPath = avatar && avatar.userId === userId ? avatar.path : null;
 
   // Organization and phone from the account (null until the profile contact migration)
   const [contact, setContact] = useState<ProfileContact | null>(null);
@@ -767,22 +782,21 @@ export const AuthControl = () => {
             {friendsUnread > 99 ? "99+" : friendsUnread}
           </span>
         )}
-        {usesLogoAvatar ? (
+        {/* A photo the account set comes first, then the brand logo accounts */}
+        {usesLogoAvatar && !avatarPath ? (
           <img
             src={landscapeLogo}
             className="w-4 h-4 rounded-full bg-white object-contain p-px"
             alt="Landscape 360"
           />
-        ) : currentUser.user_metadata?.avatar_url ? (
-          <img
-            src={currentUser.user_metadata.avatar_url}
-            className="w-4 h-4 rounded-full"
-            alt="Avatar"
-          />
         ) : (
-          <div className="w-4 h-4 rounded-full bg-forest-700 flex items-center justify-center text-[8px]">
-            {currentUser.email?.charAt(0).toUpperCase()}
-          </div>
+          <AccountAvatar
+            avatarPath={avatarPath}
+            providerUrl={currentUser.user_metadata?.avatar_url}
+            letter={currentUser.email ?? ""}
+            className="w-4 h-4 text-[8px]"
+            ringClassName=""
+          />
         )}
         <span className="max-w-[80px] truncate">
           {accountDisplayName(currentUser) || currentUser.email}
@@ -903,23 +917,26 @@ export const AuthControl = () => {
                     />
                   ) : (
                     <div className="flex md:flex-col items-center md:text-center gap-4">
-                      {usesLogoAvatar ? (
-                        <img
-                          src={landscapeLogo}
-                          className="w-16 h-16 md:w-24 md:h-24 shrink-0 rounded-full bg-white ring-2 ring-gold-300 object-contain p-2 md:p-3 shadow-lg"
-                          alt="Landscape 360"
-                        />
-                      ) : currentUser.user_metadata?.avatar_url ? (
-                        <img
-                          src={currentUser.user_metadata.avatar_url}
-                          className="w-16 h-16 md:w-24 md:h-24 shrink-0 rounded-full border-2 border-forest-600 object-cover shadow-lg"
-                          alt="Avatar"
-                        />
-                      ) : (
-                        <div className="w-16 h-16 md:w-24 md:h-24 shrink-0 rounded-full bg-forest-800 ring-2 ring-gold-300 flex items-center justify-center text-2xl md:text-4xl font-bold text-white shadow-lg">
-                          {currentUser.email?.charAt(0).toUpperCase()}
-                        </div>
-                      )}
+                      <ProfilePhotoEditor
+                        userId={currentUser.id}
+                        avatarPath={avatarPath}
+                        onChange={(path) => setAvatar({ userId: currentUser.id, path })}
+                      >
+                        {usesLogoAvatar && !avatarPath ? (
+                          <img
+                            src={landscapeLogo}
+                            className="w-16 h-16 md:w-24 md:h-24 shrink-0 rounded-full bg-white ring-2 ring-gold-300 object-contain p-2 md:p-3 shadow-lg"
+                            alt="Landscape 360"
+                          />
+                        ) : (
+                          <AccountAvatar
+                            avatarPath={avatarPath}
+                            providerUrl={currentUser.user_metadata?.avatar_url}
+                            letter={currentUser.email ?? ""}
+                            className="w-16 h-16 md:w-24 md:h-24 shrink-0 text-2xl md:text-4xl shadow-lg"
+                          />
+                        )}
+                      </ProfilePhotoEditor>
                       <div className="min-w-0 flex-1 md:w-full">
                         <div className="flex items-center md:justify-center gap-1">
                           <h3 className="font-bold text-lg text-ink truncate">
