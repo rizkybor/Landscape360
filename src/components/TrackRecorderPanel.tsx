@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   Circle,
   CloudUpload,
@@ -96,7 +97,9 @@ const Stat = ({ label, value }: { label: string; value: string }) => (
 );
 
 export const TrackRecorderPanel = () => {
-  const { user, subscriptionStatus, isAdmin } = useSurveyStore();
+  const { user, subscriptionStatus, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus, isAdmin: s.isAdmin })),
+  );
   const canRecord = canRecordTracks({ hasUser: !!user, subscriptionStatus, isAdmin });
   const canRenameCloud = canRenameCloudTracks({ hasUser: !!user, subscriptionStatus, isAdmin });
 

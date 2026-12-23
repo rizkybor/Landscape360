@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useSurveyStore } from "../store/useSurveyStore";
 import { ANGLE_STEPS } from "../store/useSurveyStore";
 import type { AngleStep, SurveyGroup, SurveyPoint } from "../store/useSurveyStore";
@@ -28,30 +29,9 @@ const LINE_HINT =
   "Drag a point to move it. Press and hold a point, then drag, to bend the line (desktop: Alt + drag). Tap a point to show its curve handles.";
 
 export const SurveyorPanel = () => {
-  const {
-    groups,
-    activeGroupId,
-    isPlotMode,
-    createGroup,
-    deleteGroup,
-    setActiveGroup,
-    removePoint,
-    clearPoints,
-    updateGroupName,
-    updatePointName,
-    setPlotMode,
-    saveCurrentSurvey,
-    isSyncing,
-    user,
-    errorMessage,
-    clearError,
-    isStraightMode,
-    angleStep,
-    toggleStraightMode,
-    setAngleStep,
-    setPointCorner,
-    setGroupCorners,
-  } = useSurveyStore();
+  const { groups, activeGroupId, isPlotMode, createGroup, deleteGroup, setActiveGroup, removePoint, clearPoints, updateGroupName, updatePointName, setPlotMode, saveCurrentSurvey, isSyncing, user, errorMessage, clearError, isStraightMode, angleStep, toggleStraightMode, setAngleStep, setPointCorner, setGroupCorners } = useSurveyStore(
+    useShallow((s) => ({ groups: s.groups, activeGroupId: s.activeGroupId, isPlotMode: s.isPlotMode, createGroup: s.createGroup, deleteGroup: s.deleteGroup, setActiveGroup: s.setActiveGroup, removePoint: s.removePoint, clearPoints: s.clearPoints, updateGroupName: s.updateGroupName, updatePointName: s.updatePointName, setPlotMode: s.setPlotMode, saveCurrentSurvey: s.saveCurrentSurvey, isSyncing: s.isSyncing, user: s.user, errorMessage: s.errorMessage, clearError: s.clearError, isStraightMode: s.isStraightMode, angleStep: s.angleStep, toggleStraightMode: s.toggleStraightMode, setAngleStep: s.setAngleStep, setPointCorner: s.setPointCorner, setGroupCorners: s.setGroupCorners })),
+  );
 
   const [isMinimized, setIsMinimized] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);

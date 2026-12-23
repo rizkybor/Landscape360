@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Users,
   X,
@@ -60,6 +60,27 @@ const PLAN_STYLES: Record<Plan, string> = {
 // Rows rendered per step in the user list
 const USER_ROWS_PAGE = 20;
 
+/**
+ * The search box keeps what is typed itself and passes it on as a transition: each key press
+ * repaints only this box, and the list (a large render) follows when the browser is free,
+ * instead of holding up every letter (INP).
+ */
+const SearchField = ({ className, onSearch }: { className: string; onSearch: (q: string) => void }) => {
+  const [text, setText] = useState("");
+  return (
+    <input
+      value={text}
+      onChange={(e) => {
+        const q = e.target.value;
+        setText(q);
+        startTransition(() => onSearch(q));
+      }}
+      placeholder="Search email or name..."
+      className={className}
+    />
+  );
+};
+
 // Same threshold as the red usage bar
 const NEAR_LIMIT_PERCENT = 90;
 
@@ -91,6 +112,7 @@ export const UserManagementPanel = ({ currentUserId, onClose, onBack }: Props) =
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [searchKey, setSearchKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [passwordEditId, setPasswordEditId] = useState<string | null>(null);
@@ -216,6 +238,7 @@ export const UserManagementPanel = ({ currentUserId, onClose, onBack }: Props) =
   const hasFilters = planFilter !== "all" || roleFilter !== "all" || nearLimitOnly || sosOnly || query.trim() !== "";
   const resetFilters = () => {
     setQuery("");
+    setSearchKey((k) => k + 1);
     setPlanFilter("all");
     setRoleFilter("all");
     setNearLimitOnly(false);
@@ -790,12 +813,8 @@ export const UserManagementPanel = ({ currentUserId, onClose, onBack }: Props) =
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-3 border-b border-sand-100 shrink-0">
           <div className="relative w-full sm:w-auto sm:flex-1 min-w-0">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-sand-500" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search email or name..."
-              className={searchInputClass}
-            />
+            {/* A new key empties it when the filters are reset */}
+            <SearchField key={searchKey} className={searchInputClass} onSearch={setQuery} />
           </div>
           {storageEnabled && (
             <select

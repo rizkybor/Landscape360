@@ -195,8 +195,12 @@ const MapBoxContainerComponent = ({
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [selectedLocation, setSelectedLocation] = useState<any | null>(null);
   const [isPopupVisible, setIsPopupVisible] = useState(false);
-  const { basemaps, loadBasemaps, layerOpacities, isManagerOpen, toggleManager } = useCustomBasemapStore();
-  const { user, isPlotMode } = useSurveyStore();
+  const { basemaps, loadBasemaps, layerOpacities, isManagerOpen, toggleManager } = useCustomBasemapStore(
+    useShallow((s) => ({ basemaps: s.basemaps, loadBasemaps: s.loadBasemaps, layerOpacities: s.layerOpacities, isManagerOpen: s.isManagerOpen, toggleManager: s.toggleManager })),
+  );
+  const { user, isPlotMode } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, isPlotMode: s.isPlotMode })),
+  );
   const isRoutePlannerEnabled = useRouteStore((s) => s.isRoutePlannerEnabled);
   const isClassicOpen = useClassicStore((s) => s.isPanelOpen);
 

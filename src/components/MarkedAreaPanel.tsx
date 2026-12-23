@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Check, Eye, Hexagon, Loader2, Mountain, Pencil, Plus, Share2, Trash2, Undo2, X } from "lucide-react";
 import { useSurveyStore } from "../store/useSurveyStore";
 import { useMarkedAreaStore } from "../store/useMarkedAreaStore";
@@ -31,7 +32,9 @@ const inputClass =
 // Marked Areas: draw polygons on the map, see their size, focus on one (the rest of the map
 // goes dark), and share one as a link anyone can open without signing in.
 export const MarkedAreaPanel = () => {
-  const { user, subscriptionStatus, isAdmin } = useSurveyStore();
+  const { user, subscriptionStatus, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus, isAdmin: s.isAdmin })),
+  );
   const policy = getMarkedAreaPolicy({ hasUser: !!user, subscriptionStatus, isAdmin });
   const {
     isPanelOpen,

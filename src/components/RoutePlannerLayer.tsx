@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Layer, Marker, Source, useMap } from "react-map-gl/mapbox";
 import type { MapMouseEvent, LngLatBoundsLike } from "mapbox-gl";
 import mapboxgl from "mapbox-gl";
@@ -32,21 +33,9 @@ export const RoutePlannerLayer = ({
 }) => {
   const { current: mapRef } = useMap();
   const isPlotMode = useSurveyStore((s) => s.isPlotMode);
-  const {
-    isRoutePlannerEnabled,
-    mode,
-    start,
-    end,
-    routeGeoJSON,
-    distanceM,
-    durationS,
-    isLoading,
-    error,
-    setStart,
-    setEnd,
-    clearRoute,
-    computeRoute,
-  } = useRouteStore();
+  const { isRoutePlannerEnabled, mode, start, end, routeGeoJSON, distanceM, durationS, isLoading, error, setStart, setEnd, clearRoute, computeRoute } = useRouteStore(
+    useShallow((s) => ({ isRoutePlannerEnabled: s.isRoutePlannerEnabled, mode: s.mode, start: s.start, end: s.end, routeGeoJSON: s.routeGeoJSON, distanceM: s.distanceM, durationS: s.durationS, isLoading: s.isLoading, error: s.error, setStart: s.setStart, setEnd: s.setEnd, clearRoute: s.clearRoute, computeRoute: s.computeRoute })),
+  );
 
   const activeMode = useMemo(() => MODES.find((m) => m.value === mode) ?? MODES[0], [mode]);
   const routeColor = activeMode.color;

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useMemo, memo } from 'react';
+import { useShallow } from "zustand/react/shallow";
 import { Marker, Popup, Source, Layer } from 'react-map-gl/mapbox';
 import type { MapRef } from 'react-map-gl/mapbox';
 import { useTrackerStore } from '../store/useTrackerStore';
@@ -12,26 +13,8 @@ import { TrackerHistoryViewer } from './TrackerHistoryViewer';
 import { roleLabel, trackerLabel, useTrackerProfiles, type TrackerProfile } from '../lib/trackerProfiles';
 import { whatsappUrl } from '../lib/profileContact';
 import { avatarUrl } from '../lib/avatar';
-
-// --- HELPER: Generate Consistent Color from String ---
-const stringToColor = (str: string) => {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const h = Math.abs(hash % 360);
-  return `hsl(${h}, 70%, 50%)`;
-};
-
-// --- HELPER: Get Initials from User ID ---
-const getInitials = (name: string) => {
-  return name
-    .split(/[\s._-]+/)
-    .map(part => part[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase();
-};
+import { batteryLevel, fixClock, getInitials, LOW_BATTERY, packetTime, seenAgo, speedKmh, STATUS_DOT, STATUS_LABEL, stringToColor, trackerStatus } from '../lib/trackerStatus';
+import { BatteryIcon, TeamMonitorList } from './TeamMonitorList';
 
 const toDMS = (deg: number, isLat: boolean): string => {
     const absolute = Math.abs(deg);
@@ -105,15 +88,11 @@ const InterpolatedMarker = memo(({ packet, profile, onClick }: { packet: Tracker
   // Optimization: Use ref for current time to avoid re-render loop, but we need re-render for status update.
   // 'setTick' handles the re-render trigger every 5s.
   
-  const packetTime = useMemo(() => new Date(packet.timestamp || Date.now()).getTime(), [packet.timestamp]);
-  // Use a 'now' state that updates less frequently? No, Date.now() is cheap.
-  // But calculating status inside render is fine as long as we don't cause side effects.
-  const timeDiff = Date.now() - packetTime;
-  const isOffline = timeDiff > 5 * 60 * 1000; // 5 minutes threshold
-  
-  // 2. Idle: Online (recent update) BUT Speed < 1 km/h (Stationary)
-  // Note: We use 1.0 km/h as a noise threshold for GPS drift
-  const isIdle = !isOffline && (packet.speed || 0) < 1.0;
+  // One status for the marker, the popup and the member list (src/lib/trackerStatus.ts):
+  // lost after 5 min without a packet, stationary below ~1 km/h (speed comes in m/s)
+  const status = trackerStatus(packet);
+  const isOffline = status === 'lost';
+  const isIdle = status === 'idle' || status === 'late';
   
   // Unique Identity Color
   // Optimization: Memoize color and initials to prevent re-calculation on every render
@@ -196,7 +175,7 @@ const InterpolatedMarker = memo(({ packet, profile, onClick }: { packet: Tracker
               {label}
               <div className="text-[9px] font-normal text-sand-400 mt-0.5 uppercase tracking-wide">
                   {profile?.name && <span className="font-mono normal-case">{packet.user_id} · </span>}
-                  {isOffline ? 'OFFLINE' : (isIdle ? 'IDLE (STATIONARY)' : 'ONLINE (MOVING)')}
+                  {STATUS_LABEL[status]} · {seenAgo(packetTime(packet))}
               </div>
               {/* Tooltip Arrow */}
               <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-sand-900 rotate-45 border-b border-r border-sand-700"></div>
@@ -220,7 +199,9 @@ export const LiveTrackerLayer = ({
   mapRef?: React.RefObject<MapRef | null>;
   runService?: boolean;
 }) => {
-  const { trackers, selectedTrackerId, selectTracker, isLiveTrackingEnabled, viewingSession, isSessionVisible } = useTrackerStore();
+  const { trackers, selectedTrackerId, selectTracker, isLiveTrackingEnabled, viewingSession, isSessionVisible } = useTrackerStore(
+    useShallow((s) => ({ trackers: s.trackers, selectedTrackerId: s.selectedTrackerId, selectTracker: s.selectTracker, isLiveTrackingEnabled: s.isLiveTrackingEnabled, viewingSession: s.viewingSession, isSessionVisible: s.isSessionVisible })),
+  );
   const [terrainElevation, setTerrainElevation] = useState<number | null>(null);
   
   useEffect(() => {
@@ -332,6 +313,13 @@ export const LiveTrackerLayer = ({
   // The account behind each tracker (name, email, organization, phone, plan); a hook, so it
   // stays above the early return below
   const profiles = useTrackerProfiles(isLiveTrackingEnabled ? Object.keys(trackers) : []);
+  // "seen 3 min ago" in the popup keeps counting without new packets
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!selectedTrackerId) return;
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [selectedTrackerId]);
 
   if (!isLiveTrackingEnabled && !viewingSession) return null;
 
@@ -340,6 +328,9 @@ export const LiveTrackerLayer = ({
   const profileOf = (trackerId: string) => profiles.get(trackerId.toUpperCase());
   const selectedProfile = selectedTracker ? profileOf(selectedTracker.latestPacket.user_id) : null;
   const selectedWhatsapp = selectedProfile?.phone ? whatsappUrl(selectedProfile.phone) : null;
+  const selectedStatus = selectedTracker ? trackerStatus(selectedTracker.latestPacket, now) : 'idle';
+  const selectedBattery = selectedTracker ? batteryLevel(selectedTracker.latestPacket.battery) : null;
+  const selectedClock = selectedTracker ? fixClock(packetTime(selectedTracker.latestPacket)) : { clock: '', zone: '' };
 
   const sessionLayerStyle: LineLayer = {
     id: 'tracker-session-line',
@@ -427,6 +418,17 @@ export const LiveTrackerLayer = ({
         </Source>
       )}
 
+      {/* Everyone sharing, next to the map (once, not in each split-screen map) */}
+      {isLiveTrackingEnabled && runService && (
+        <TeamMonitorList
+          trackers={trackers}
+          profileOf={profileOf}
+          selectedId={selectedTrackerId}
+          onSelect={selectTracker}
+          mapRef={mapRef}
+        />
+      )}
+
       {/* 2. Realtime Markers */}
       {activeTrackers.map((tracker) => (
         <InterpolatedMarker 
@@ -496,10 +498,11 @@ export const LiveTrackerLayer = ({
                             </h3>
                         )}
                         <div className="flex items-center gap-1.5 mt-1">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${selectedTracker.isOffline ? 'bg-sand-400' : 'bg-forest-700 '}`}></span>
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[selectedStatus]}`}></span>
                             <span className="text-[10px] font-bold text-sand-500 uppercase tracking-widest">
-                                {selectedTracker.isOffline ? 'OFFLINE' : 'LIVE TRACKING'}
+                                {STATUS_LABEL[selectedStatus]}
                             </span>
+                            <span className="text-[10px] text-sand-400">· {seenAgo(packetTime(selectedTracker.latestPacket), now)}</span>
                         </div>
                     </div>
                 </div>
@@ -588,7 +591,7 @@ export const LiveTrackerLayer = ({
                         </span>
                         <div className="flex items-baseline gap-1">
                             <span className="font-bold text-sand-800 text-xl">
-                                {selectedTracker.latestPacket.speed?.toFixed(1) || 0}
+                                {speedKmh(selectedTracker.latestPacket.speed).toFixed(1)}
                             </span>
                             <span className="text-xs font-medium text-sand-500 lowercase">km/h</span>
                         </div>
@@ -597,10 +600,17 @@ export const LiveTrackerLayer = ({
 
                 {/* Footer */}
                 <div className="border-t border-sand-200/60 pt-3 flex justify-between items-end">
-                    <span className="text-[10px] text-sand-400 font-medium">Last update</span>
+                    <div className="flex flex-col gap-1">
+                      {selectedBattery !== null && (
+                        <span className={`flex items-center gap-1 text-xs font-bold ${selectedBattery <= LOW_BATTERY ? 'text-brick-600' : 'text-sand-700'}`} title="Phone battery">
+                          <BatteryIcon level={selectedBattery} /> {selectedBattery}%
+                        </span>
+                      )}
+                      <span className="text-[10px] text-sand-400 font-medium">Last update</span>
+                    </div>
                     <div className="text-right flex flex-col items-end">
                       <span className="text-sand-700 font-bold text-xs font-mono">
-                        {new Date(selectedTracker.latestPacket.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':')} WIB
+                        {selectedClock.clock} {selectedClock.zone}
                       </span>
                       <span className="text-[10px] text-sand-400 font-medium mt-0.5">
                         {new Date(selectedTracker.latestPacket.timestamp).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}

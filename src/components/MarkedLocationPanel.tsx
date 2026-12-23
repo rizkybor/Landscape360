@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   Check,
   ChevronDown,
@@ -94,7 +95,9 @@ const downloadFile = (filename: string, content: string, type: string) => {
 };
 
 export const MarkedLocationPanel = () => {
-  const { user, subscriptionStatus, isAdmin, isPlotMode, setPlotMode } = useSurveyStore();
+  const { user, subscriptionStatus, isAdmin, isPlotMode, setPlotMode } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus, isAdmin: s.isAdmin, isPlotMode: s.isPlotMode, setPlotMode: s.setPlotMode })),
+  );
   const policy = getMarkedLocationPolicy({ hasUser: !!user, subscriptionStatus, isAdmin });
   const triggerFlyTo = useMapStore((s) => s.triggerFlyTo);
   const isTrackRecorderOpen = useTrackRecorderStore((s) => s.isPanelOpen);

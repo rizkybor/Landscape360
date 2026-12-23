@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 
 import { useState, useEffect } from 'react';
 import { Source, Layer, Marker, useMap } from 'react-map-gl/mapbox';
@@ -7,17 +8,9 @@ import { Move, Check, X, RotateCw, Maximize } from 'lucide-react';
 
 export const GeoreferenceTool = () => {
   const { current: map } = useMap();
-  const { 
-    isGeoreferencing, 
-    georeferenceTarget, 
-    stopGeoreferencing, 
-    setTempBounds,
-    startGeoreferencing,
-    initialGeoreferenceBounds,
-    editingBasemapId,
-    updateBasemapBounds,
-    setEditingBasemapId
-  } = useCustomBasemapStore();
+  const { isGeoreferencing, georeferenceTarget, stopGeoreferencing, setTempBounds, startGeoreferencing, initialGeoreferenceBounds, editingBasemapId, updateBasemapBounds, setEditingBasemapId } = useCustomBasemapStore(
+    useShallow((s) => ({ isGeoreferencing: s.isGeoreferencing, georeferenceTarget: s.georeferenceTarget, stopGeoreferencing: s.stopGeoreferencing, setTempBounds: s.setTempBounds, startGeoreferencing: s.startGeoreferencing, initialGeoreferenceBounds: s.initialGeoreferenceBounds, editingBasemapId: s.editingBasemapId, updateBasemapBounds: s.updateBasemapBounds, setEditingBasemapId: s.setEditingBasemapId })),
+  );
 
   const [center, setCenter] = useState<[number, number] | null>(null);
   const [scale, setScale] = useState(1); // Scale factor

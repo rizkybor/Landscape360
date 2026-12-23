@@ -29,8 +29,12 @@ export const RegionDrawingOverlay = () => {
   } = useMapStore(
     useShallow((s) => ({ zoom: s.zoom, interactionMode: s.interactionMode, setInteractionMode: s.setInteractionMode, regionPoints: s.regionPoints, clearRegionPoints: s.clearRegionPoints })),
   );
-  const { regions, addRegion, updateRegionProgress } = useOfflineStore();
-  const { user, subscriptionStatus: storeSubscriptionStatus } = useSurveyStore();
+  const { regions, addRegion, updateRegionProgress } = useOfflineStore(
+    useShallow((s) => ({ regions: s.regions, addRegion: s.addRegion, updateRegionProgress: s.updateRegionProgress })),
+  );
+  const { user, subscriptionStatus: storeSubscriptionStatus } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus })),
+  );
   
   const [downloadName, setDownloadName] = useState('');
   const [includeSatellite, setIncludeSatellite] = useState(true);
