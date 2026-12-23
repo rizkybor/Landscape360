@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { supabase } from "../lib/supabaseClient";
 import { useSurveyStore } from "../store/useSurveyStore";
 import { useTrackerStore } from "../store/useTrackerStore";
@@ -50,17 +51,12 @@ const toDMS = (deg: number, isLat: boolean): string => {
 };
 
 export const TrackerHistoryViewer = () => {
-  const { user, userRole, subscriptionStatus } = useSurveyStore();
-  const {
-    isLiveTrackingEnabled,
-    isTrackingListsOpen,
-    setTrackingListsOpen,
-    toggleTrackingLists,
-    setViewingSession,
-    viewingSession,
-    isSessionVisible,
-    setSessionVisible,
-  } = useTrackerStore();
+  const { user, userRole, subscriptionStatus } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, userRole: s.userRole, subscriptionStatus: s.subscriptionStatus })),
+  );
+  const { isLiveTrackingEnabled, isTrackingListsOpen, setTrackingListsOpen, toggleTrackingLists, setViewingSession, viewingSession, isSessionVisible, setSessionVisible } = useTrackerStore(
+    useShallow((s) => ({ isLiveTrackingEnabled: s.isLiveTrackingEnabled, isTrackingListsOpen: s.isTrackingListsOpen, setTrackingListsOpen: s.setTrackingListsOpen, toggleTrackingLists: s.toggleTrackingLists, setViewingSession: s.setViewingSession, viewingSession: s.viewingSession, isSessionVisible: s.isSessionVisible, setSessionVisible: s.setSessionVisible })),
+  );
   
   const [viewMode, setViewMode] = useState<'activities' | 'logs'>('activities');
   const [activities, setActivities] = useState<ActivitySummary[]>([]);

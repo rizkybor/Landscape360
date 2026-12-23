@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Link } from "react-router-dom";
 import { fetchProducts, formatRupiah, startCheckout, type PlanProduct } from "../lib/payments";
 import { useSurveyStore } from "../store/useSurveyStore";
@@ -6,7 +7,9 @@ import { useSurveyStore } from "../store/useSurveyStore";
 // Test page for Midtrans payments (sandbox). Only routed when VITE_PAYMENTS_TEST=true, so it is
 // not part of the public site; the real pricing page comes later.
 export const PaymentsTestPage = () => {
-  const { user, subscriptionStatus, userRole } = useSurveyStore();
+  const { user, subscriptionStatus, userRole } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus, userRole: s.userRole })),
+  );
   const [products, setProducts] = useState<PlanProduct[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

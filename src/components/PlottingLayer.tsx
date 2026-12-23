@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef, type ReactNode } from 'react';
+import { useShallow } from "zustand/react/shallow";
 import { Source, Layer, useMap, Marker } from 'react-map-gl/mapbox';
 import { useSurveyStore } from '../store/useSurveyStore';
 import { getAzimuthData, formatDegrees, formatDistance, toDMS, snapToAngle, buildSurveyLine, segmentMidpoints, handleFromDrag, handleEnds } from '../utils/surveyUtils';
@@ -26,7 +27,9 @@ const placeNewPoint = (target: [number, number], shiftKey: boolean): { coords: [
 
 export const PlottingLayer = () => {
   const { current: mapRef } = useMap();
-  const { isPlotMode, groups, activeGroupId, addPoint, updatePointPosition, setPointHandle } = useSurveyStore();
+  const { isPlotMode, groups, activeGroupId, addPoint, updatePointPosition, setPointHandle } = useSurveyStore(
+    useShallow((s) => ({ isPlotMode: s.isPlotMode, groups: s.groups, activeGroupId: s.activeGroupId, addPoint: s.addPoint, updatePointPosition: s.updatePointPosition, setPointHandle: s.setPointHandle })),
+  );
   const [cursorLocation, setCursorLocation] = useState<[number, number] | null>(null);
   const [hoveredLabelId, setHoveredLabelId] = useState<string | null>(null);
   const [draggedPointId, setDraggedPointId] = useState<string | null>(null);

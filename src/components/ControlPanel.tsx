@@ -143,8 +143,9 @@ export const ControlPanel = () => {
     useShallow((s) => ({ contourInterval: s.contourInterval, setContourInterval: s.setContourInterval, elevationExaggeration: s.elevationExaggeration, setElevationExaggeration: s.setElevationExaggeration, opacity: s.opacity, setOpacity: s.setOpacity, activeView: s.activeView, setActiveView: s.setActiveView, setPitch: s.setPitch, setBearing: s.setBearing, mouseControlMode: s.mouseControlMode, setMouseControlMode: s.setMouseControlMode, showContours: s.showContours, setShowContours: s.setShowContours, showGridDMS: s.showGridDMS, setShowGridDMS: s.setShowGridDMS, gridOpacity: s.gridOpacity, setGridOpacity: s.setGridOpacity, gridStep: s.gridStep, setGridStep: s.setGridStep, showSearch: s.showSearch, setShowSearch: s.setShowSearch, showWeather: s.showWeather, setShowWeather: s.setShowWeather, showCustomLocations: s.showCustomLocations, setShowCustomLocations: s.setShowCustomLocations, mapStyle: s.mapStyle, setMapStyle: s.setMapStyle, setInteractionMode: s.setInteractionMode })),
   );
 
-  const { isPlotMode, togglePlotMode, setPlotMode, user, subscriptionStatus, userRole, isAdmin } =
-    useSurveyStore(); // Get userRole
+  const { isPlotMode, togglePlotMode, setPlotMode, user, subscriptionStatus, userRole, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ isPlotMode: s.isPlotMode, togglePlotMode: s.togglePlotMode, setPlotMode: s.setPlotMode, user: s.user, subscriptionStatus: s.subscriptionStatus, userRole: s.userRole, isAdmin: s.isAdmin })),
+  ); // Get userRole
   const isTrackRecorderOpen = useTrackRecorderStore((s) => s.isPanelOpen);
   const isTrackRecording = useTrackRecorderStore((s) => s.activeTrack?.status === "recording");
   const toggleTrackRecorder = useTrackRecorderStore((s) => s.togglePanel);
@@ -199,28 +200,19 @@ export const ControlPanel = () => {
     }
     useCommunityStore.getState().togglePanel();
   };
-  const { isRoutePlannerEnabled, setRoutePlannerEnabled } = useRouteStore();
-  const {
-    isLiveTrackingEnabled,
-    toggleLiveTracking,
-    setLiveTracking,
-    isSimulationEnabled,
-    toggleSimulation,
-    isLocalBroadcastEnabled,
-    toggleLocalBroadcast,
-    connectionStatus,
-    trackers,
-    isActivityRecording,
-    activitySessionId,
-    activityStartedAt,
-    activityEndedAt,
-    activityDistanceM,
-    activityPointCount,
-    startActivity,
-    stopActivity,
-  } = useTrackerStore();
+  const { isRoutePlannerEnabled, setRoutePlannerEnabled } = useRouteStore(
+    useShallow((s) => ({ isRoutePlannerEnabled: s.isRoutePlannerEnabled, setRoutePlannerEnabled: s.setRoutePlannerEnabled })),
+  );
+  const { isLiveTrackingEnabled, toggleLiveTracking, setLiveTracking, isSimulationEnabled, toggleSimulation, isLocalBroadcastEnabled, toggleLocalBroadcast, connectionStatus, isActivityRecording, activitySessionId, activityStartedAt, activityEndedAt, activityDistanceM, activityPointCount, startActivity, stopActivity } = useTrackerStore(
+    useShallow((s) => ({ isLiveTrackingEnabled: s.isLiveTrackingEnabled, toggleLiveTracking: s.toggleLiveTracking, setLiveTracking: s.setLiveTracking, isSimulationEnabled: s.isSimulationEnabled, toggleSimulation: s.toggleSimulation, isLocalBroadcastEnabled: s.isLocalBroadcastEnabled, toggleLocalBroadcast: s.toggleLocalBroadcast, connectionStatus: s.connectionStatus, isActivityRecording: s.isActivityRecording, activitySessionId: s.activitySessionId, activityStartedAt: s.activityStartedAt, activityEndedAt: s.activityEndedAt, activityDistanceM: s.activityDistanceM, activityPointCount: s.activityPointCount, startActivity: s.startActivity, stopActivity: s.stopActivity })),
+  );
+  // Only the number shown ("5 Users"): live positions change the trackers every few seconds
+  const trackerCount = useTrackerStore((s) => Object.keys(s.trackers).length);
 
-  const { isManagerOpen, toggleManager } = useCustomBasemapStore();
+
+  const { isManagerOpen, toggleManager } = useCustomBasemapStore(
+    useShallow((s) => ({ isManagerOpen: s.isManagerOpen, toggleManager: s.toggleManager })),
+  );
   const canManageBasemaps = subscriptionStatus === "Enterprise";
 
   // Auto-stop tracking/monitoring when user logs out or role changes to incompatible state
@@ -1013,7 +1005,7 @@ export const ControlPanel = () => {
                   ? "Online"
                   : "Offline"}
               </span>
-              <span>{Object.keys(trackers).length} Users</span>
+              <span>{trackerCount} Users</span>
             </div>
           )}
 
@@ -1493,7 +1485,7 @@ export const ControlPanel = () => {
                   ? "Online"
                   : "Offline"}
               </span>
-              <span>{Object.keys(trackers).length} Users</span>
+              <span>{trackerCount} Users</span>
             </div>
           )}
 

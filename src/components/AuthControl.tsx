@@ -96,27 +96,16 @@ const UsageMeter = ({
 );
 
 export const AuthControl = () => {
-  const {
-    user,
-    setUser,
-    savedSurveys,
-    loadSavedSurveys,
-    loadSurvey,
-    // saveCurrentSurvey,
-    createNewSurvey,
-    createGroup,
-    deleteSurvey,
-    currentSurveyId,
-    isSyncing,
-    subscriptionStatus,
-    userRole,
-    isAdmin,
-  } = useSurveyStore();
+  const { user, setUser, savedSurveys, loadSavedSurveys, loadSurvey, createNewSurvey, createGroup, deleteSurvey, currentSurveyId, isSyncing, subscriptionStatus, userRole, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, setUser: s.setUser, savedSurveys: s.savedSurveys, loadSavedSurveys: s.loadSavedSurveys, loadSurvey: s.loadSurvey, createNewSurvey: s.createNewSurvey, createGroup: s.createGroup, deleteSurvey: s.deleteSurvey, currentSurveyId: s.currentSurveyId, isSyncing: s.isSyncing, subscriptionStatus: s.subscriptionStatus, userRole: s.userRole, isAdmin: s.isAdmin })),
+  );
 
   const { interactionMode } = useMapStore(
     useShallow((s) => ({ interactionMode: s.interactionMode })),
   );
-  const { regions } = useOfflineStore();
+  const { regions } = useOfflineStore(
+    useShallow((s) => ({ regions: s.regions })),
+  );
   const activeSosCount = useSosAlertsStore((s) => s.active.length);
   const openSosAlerts = useSosAlertsStore((s) => s.openPanel);
 

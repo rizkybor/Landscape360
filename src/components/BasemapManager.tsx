@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 
 import { useState, useRef } from "react";
 import { useSurveyStore } from "../store/useSurveyStore";
@@ -5,24 +6,12 @@ import { useCustomBasemapStore } from "../store/useCustomBasemapStore";
 import { Upload, X, Map as MapIcon, Eye, EyeOff, Trash2, AlertCircle, Loader2, Layers, ScanEye, Settings } from "lucide-react";
 
 export const BasemapManager = ({ onClose, onZoomToLayer }: { onClose: () => void; onZoomToLayer?: (bounds: any) => void }) => {
-  const { subscriptionStatus } = useSurveyStore();
-  const { 
-    basemaps, 
-    uploadBasemap, 
-    toggleBasemap, 
-    deleteBasemap, 
-    isUploading, 
-    errorMessage,
-    setLayerOpacity,
-    layerOpacities,
-    startGeoreferencing,
-    tempBounds,
-    setTempBounds,
-    pendingGeoreferenceFile,
-    setPendingGeoreferenceFile,
-    setEditingBasemapId,
-    totalUsage
-  } = useCustomBasemapStore();
+  const { subscriptionStatus } = useSurveyStore(
+    useShallow((s) => ({ subscriptionStatus: s.subscriptionStatus })),
+  );
+  const { basemaps, uploadBasemap, toggleBasemap, deleteBasemap, isUploading, errorMessage, setLayerOpacity, layerOpacities, startGeoreferencing, tempBounds, setTempBounds, pendingGeoreferenceFile, setPendingGeoreferenceFile, setEditingBasemapId, totalUsage } = useCustomBasemapStore(
+    useShallow((s) => ({ basemaps: s.basemaps, uploadBasemap: s.uploadBasemap, toggleBasemap: s.toggleBasemap, deleteBasemap: s.deleteBasemap, isUploading: s.isUploading, errorMessage: s.errorMessage, setLayerOpacity: s.setLayerOpacity, layerOpacities: s.layerOpacities, startGeoreferencing: s.startGeoreferencing, tempBounds: s.tempBounds, setTempBounds: s.setTempBounds, pendingGeoreferenceFile: s.pendingGeoreferenceFile, setPendingGeoreferenceFile: s.setPendingGeoreferenceFile, setEditingBasemapId: s.setEditingBasemapId, totalUsage: s.totalUsage })),
+  );
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);

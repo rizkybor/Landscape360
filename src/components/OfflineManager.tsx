@@ -78,8 +78,12 @@ export const OfflineManager = ({ onClose, onBack }: { onClose: () => void, onBac
   } = useMapStore(
     useShallow((s) => ({ setInteractionMode: s.setInteractionMode, clearRegionPoints: s.clearRegionPoints, triggerFlyTo: s.triggerFlyTo })),
   );
-  const { regions, removeRegion, setRegions } = useOfflineStore();
-  const { user, subscriptionStatus: storeSubscriptionStatus } = useSurveyStore();
+  const { regions, removeRegion, setRegions } = useOfflineStore(
+    useShallow((s) => ({ regions: s.regions, removeRegion: s.removeRegion, setRegions: s.setRegions })),
+  );
+  const { user, subscriptionStatus: storeSubscriptionStatus } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus })),
+  );
   
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>('Free');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);

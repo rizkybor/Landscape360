@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Marker } from "react-map-gl/mapbox";
 import { Siren } from "lucide-react";
 import { useSurveyStore } from "../store/useSurveyStore";
@@ -11,7 +12,9 @@ const POLL_MS = 30_000;
 // banner and a pulsing marker at each person's last position
 export const SosAdminLayer = () => {
   const isAdmin = useSurveyStore((s) => s.isAdmin);
-  const { active, loadActive, panelOpen, openPanel, closePanel } = useSosAlertsStore();
+  const { active, loadActive, panelOpen, openPanel, closePanel } = useSosAlertsStore(
+    useShallow((s) => ({ active: s.active, loadActive: s.loadActive, panelOpen: s.panelOpen, openPanel: s.openPanel, closePanel: s.closePanel })),
+  );
 
   useEffect(() => {
     if (!isAdmin) return;

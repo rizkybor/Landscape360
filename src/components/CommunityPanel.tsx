@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   ArrowLeft,
   ExternalLink,
@@ -3712,7 +3713,9 @@ const ReportsView = () => {
 export const CommunityPanel = () => {
   const { isPanelOpen, setPanelOpen, view, listView, openFeed, openMine, openClubs, openClub, openReports, editing, postId, clubId } =
     useCommunityStore();
-  const { user, isAdmin } = useSurveyStore();
+  const { user, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, isAdmin: s.isAdmin })),
+  );
   const clubs = useMyClubs(!!user);
   const isTrackRecorderOpen = useTrackRecorderStore((s) => s.isPanelOpen);
   const isMarkedLocationsOpen = useMarkedLocationStore((s) => s.isPanelOpen);

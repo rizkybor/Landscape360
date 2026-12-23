@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   AlertTriangle,
   Check,
@@ -208,7 +209,9 @@ export const ClassicPanel = () => {
   );
 
   // More than one Field Work per mode: Pro, Enterprise and admin
-  const { user, subscriptionStatus, isAdmin } = useSurveyStore();
+  const { user, subscriptionStatus, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, subscriptionStatus: s.subscriptionStatus, isAdmin: s.isAdmin })),
+  );
   const fwLimit = fieldWorkLimit({ hasUser: !!user, subscriptionStatus, isAdmin });
   const canAddFieldWork = fwLimit === null || fieldWorks[mode].length < fwLimit;
 

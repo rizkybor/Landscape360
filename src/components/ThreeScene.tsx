@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useShallow } from "zustand/react/shallow";
 import { useMap } from 'react-map-gl/mapbox';
 import mapboxgl from 'mapbox-gl';
 import * as THREE from 'three';
@@ -14,7 +15,9 @@ interface ThreeCustomLayer extends mapboxgl.CustomLayerInterface {
 
 export const ThreeScene = () => {
   const { current: mapRef } = useMap();
-  const { groups } = useSurveyStore();
+  const { groups } = useSurveyStore(
+    useShallow((s) => ({ groups: s.groups })),
+  );
   
   // Ref to hold the scene so we can update it from other effects
   const sceneRef = useRef<THREE.Scene | null>(null);

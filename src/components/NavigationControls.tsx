@@ -36,7 +36,9 @@ export const NavigationControls: React.FC<NavigationControlsProps> = ({
   const [isCapturing, setIsCapturing] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showCompassMenu, setShowCompassMenu] = useState(false);
-  const { groups } = useSurveyStore();
+  const { groups } = useSurveyStore(
+    useShallow((s) => ({ groups: s.groups })),
+  );
   const { setPitch, setBearing } = useMapStore(
     useShallow((s) => ({ setPitch: s.setPitch, setBearing: s.setBearing })),
   );

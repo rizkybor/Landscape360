@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { EyeOff, Eye, Loader2, MessageSquare, Pencil, Reply, Star, Trash2, X, Check, Building2 } from "lucide-react";
 import { SitePageLayout } from "./SitePageLayout";
 import { LoadMoreSentinel } from "./LoadMoreSentinel";
@@ -335,7 +336,9 @@ const ReviewCard = ({ review, isAdmin, onChanged }: { review: Review; isAdmin: b
 };
 
 export const ReviewsPage = () => {
-  const { user, isAdmin } = useSurveyStore();
+  const { user, isAdmin } = useSurveyStore(
+    useShallow((s) => ({ user: s.user, isAdmin: s.isAdmin })),
+  );
   const userId = user?.id ?? null;
 
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
