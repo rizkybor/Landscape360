@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { supabase } from "../lib/supabaseClient";
 import { useSurveyStore } from "../store/useSurveyStore";
 import { useTrackerStore } from "../store/useTrackerStore";
+import { speedKmh } from "../lib/trackerStatus";
 import {
   X,
   History,
@@ -377,7 +378,8 @@ export const TrackerHistoryViewer = () => {
           toDMS(log.lat, true),  // Converted to DMS
           toDMS(log.lng, false), // Converted to DMS
           log.elevation?.toFixed(0) || "0",
-          (log.speed?.toFixed(1) || "0") + " km/h",
+          // tracker_logs keep the GPS speed in m/s
+          speedKmh(log.speed).toFixed(1) + " km/h",
         ];
       });
 
@@ -960,7 +962,7 @@ export const TrackerHistoryViewer = () => {
                     </div>
                     <div className="flex flex-col items-end w-[35px] sm:w-[50px]">
                       <span className="text-xs sm:text-sm font-bold text-sand-400">
-                        {log.speed?.toFixed(1) || 0}
+                        {speedKmh(log.speed).toFixed(1)}
                       </span>
                       <span className="text-[8px] sm:text-[9px] text-sand-600 uppercase">
                         km/h
