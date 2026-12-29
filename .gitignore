@@ -39,3 +39,6 @@ Tracker.md
 TrackRecorder.md
 PRICING_PROPOSAL.html
 COMMUNITY_PRD.md
+
+# Credentials for the Supabase to VPS migration (never commit)
+.migration.env
