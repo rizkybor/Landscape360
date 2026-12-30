@@ -24,6 +24,9 @@ interface MapState {
   showCustomLocations: boolean;
   mapStyle: string;
   flyToDestination: { center: [number, number]; zoom: number; duration?: number } | null;
+  /** A coordinate found in Search, pinned on the map until closed (not saved) */
+  searchedPoint: { lat: number; lng: number } | null;
+  setSearchedPoint: (point: { lat: number; lng: number } | null) => void;
   
   setCenter: (center: [number, number]) => void;
   setZoom: (zoom: number) => void;
@@ -76,6 +79,8 @@ export const useMapStore = create<MapState>()(
       showCustomLocations: true,
       mapStyle: 'mapbox://styles/mapbox/satellite-streets-v12',
       flyToDestination: null,
+      searchedPoint: null,
+      setSearchedPoint: (searchedPoint) => set({ searchedPoint }),
 
       setCenter: (center) => set({ center }),
       setZoom: (zoom) => set({ zoom }),

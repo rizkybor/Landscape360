@@ -423,7 +423,7 @@ export const DocsPage = ({ onBack }: Props) => {
                     Search Location
                   </h4>
                   <p className="text-xs text-sand-600 leading-relaxed">
-                    On a computer, the <strong>Search</strong> button sits on the left rail, right above Tools. On a phone it is the magnifier in the top row of the sheet. Type a place, peak or coordinates and the map flies there.
+                    On a computer, the <strong>Search</strong> button sits on the left rail, right above Tools. On a phone it is the magnifier in the top row of the sheet. Type a place or peak, or paste coordinates in decimal (<span className="font-mono">-6.77, 106.98</span>), DMS (<span className="font-mono">6°46'12"S 106°58'48"E</span>) or UTM (<span className="font-mono">48S 718000 9251000</span>): the map flies to that exact point and pins it.
                   </p>
                 </div>
               </div>

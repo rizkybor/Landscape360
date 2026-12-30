@@ -2053,7 +2053,9 @@ export const TelemetryOverlay = ({
   if (!info) return null;
 
   return (
-    <div className="fixed bottom-6 right-4 md:absolute md:bottom-8 md:right-8 z-30 md:z-10 bg-white/95 md:bg-sand-50 backdrop-blur-md md:backdrop-blur-xl border border-sand-200 p-3 md:p-4 rounded-xl text-ink text-xs font-mono pointer-events-none shadow-2xl overflow-hidden group max-w-[180px] md:max-w-none">
+    // contain: its numbers change on every mouse move; containment keeps that from dirtying the
+    // page's layout, which Mapbox forces on each mouse event (getBoundingClientRect)
+    <div className="fixed bottom-6 right-4 md:absolute md:bottom-8 md:right-8 z-30 md:z-10 bg-white/95 md:bg-sand-50 backdrop-blur-md md:backdrop-blur-xl border border-sand-200 p-3 md:p-4 rounded-xl text-ink text-xs font-mono pointer-events-none shadow-2xl overflow-hidden group max-w-[180px] md:max-w-none [contain:layout_paint_style]">
       <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none"></div>
 
       <div className="relative z-10 flex items-center justify-between gap-3 mb-2">

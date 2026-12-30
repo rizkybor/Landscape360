@@ -29,6 +29,7 @@ import { NavigationControls } from "./NavigationControls";
 import { UserLocationMarker } from "./UserLocationMarker";
 import { SosAdminLayer } from "./SosAdminLayer";
 import { SharedLocationMarker } from "./SharedLocationMarker";
+import { SearchedPointMarker } from "./SearchedPointMarker";
 import { SharedPlaceLayer } from "./SharedPlaceLayer";
 import { SharedAreaLayer } from "./SharedAreaLayer";
 import { SharedClassicLink } from "./SharedClassicLink";
@@ -701,42 +702,35 @@ const MapBoxContainerComponent = ({
     }
   }, []);
 
-  // Custom mouse drag handler. "Drag to: Move the map" (default): left pans, right rotates;
-  // "Drag to: Look around": the other way round
+  // Mouse drag on a computer. "Drag to: Move the map" (default) is Mapbox's own: left pans,
+  // right rotates and tilts. "Drag to: Look around" swaps them: this handler does both and Mapbox's
+  // drag handlers are off meanwhile. (Running both moved the camera twice per mouse move: double
+  // the map events and redraw work while dragging, which showed up as slow taps on the map.)
   useEffect(() => {
     // Disable custom mouse handler on mobile to prevent conflict with touch gestures
     if (window.innerWidth < 768) return;
+    if (mouseControlMode !== "camera") return;
 
     const map = mapRef.current?.getMap();
     if (!map) return;
 
     const canvas = map.getCanvas();
+    map.dragPan.disable();
+    map.dragRotate.disable();
 
     let isRotateDragging = false;
     let isPanDragging = false;
     let lastPos = { x: 0, y: 0 };
 
     const onMouseDown = (e: MouseEvent) => {
-      if (mouseControlMode === "camera") {
-        if (e.button === 0) {
-          isRotateDragging = true;
-          isPanDragging = false;
-          canvas.style.cursor = "grabbing";
-        } else if (e.button === 2) {
-          isPanDragging = true;
-          isRotateDragging = false;
-          canvas.style.cursor = "move";
-        }
-      } else {
-        if (e.button === 0) {
-          isPanDragging = true;
-          isRotateDragging = false;
-          canvas.style.cursor = "move";
-        } else if (e.button === 2) {
-          isRotateDragging = true;
-          isPanDragging = false;
-          canvas.style.cursor = "grabbing";
-        }
+      if (e.button === 0) {
+        isRotateDragging = true;
+        isPanDragging = false;
+        canvas.style.cursor = "grabbing";
+      } else if (e.button === 2) {
+        isPanDragging = true;
+        isRotateDragging = false;
+        canvas.style.cursor = "move";
       }
 
       lastPos = { x: e.clientX, y: e.clientY };
@@ -801,6 +795,9 @@ const MapBoxContainerComponent = ({
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
       canvas.removeEventListener("contextmenu", onContextMenu);
+      // Back to Mapbox's own drag (keeps the inertia set in handleMapLoad)
+      map.dragPan.enable({ linearity: mode === "3D" ? 0.3 : 0.1, easing: (t) => t * (2 - t), deceleration: mode === "3D" ? 2500 : 3000 });
+      map.dragRotate.enable();
     };
   }, [mouseControlMode, setMapState, mode]);
 
@@ -975,6 +972,7 @@ const MapBoxContainerComponent = ({
         {/* A location someone shared with a /?at=lat,lng link */}
         <ErrorBoundary fallback={null}>
           <SharedLocationMarker />
+          <SearchedPointMarker />
         </ErrorBoundary>
 
         {/* A marked area opened from its share link (/?area=<token>), no sign-in needed */}

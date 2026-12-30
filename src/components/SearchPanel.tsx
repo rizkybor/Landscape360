@@ -3,6 +3,8 @@ import { useMapStore } from "../store/useMapStore";
 import { useShallow } from "zustand/react/shallow";
 import { Search, X, MapPin, Loader2, CornerDownLeft, Mountain, Tent, Navigation, BadgeCheck, Crosshair } from "lucide-react";
 import { usePoiStore } from "../store/usePoiStore";
+import { parseCoordinate, type CoordinateKind } from "../lib/coordinateSearch";
+import { toDMS, toUTM } from "../utils/surveyUtils";
 
 // Using the same token as in MapBoxContainer
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
@@ -16,8 +18,8 @@ interface SearchResult {
 }
 
 export const SearchPanel = () => {
-  const { showSearch, setShowSearch, setCenter, setZoom } = useMapStore(
-    useShallow((s) => ({ showSearch: s.showSearch, setShowSearch: s.setShowSearch, setCenter: s.setCenter, setZoom: s.setZoom })),
+  const { showSearch, setShowSearch, setCenter, setZoom, triggerFlyTo, setSearchedPoint } = useMapStore(
+    useShallow((s) => ({ showSearch: s.showSearch, setShowSearch: s.setShowSearch, setCenter: s.setCenter, setZoom: s.setZoom, triggerFlyTo: s.triggerFlyTo, setSearchedPoint: s.setSearchedPoint })),
   );
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -102,19 +104,23 @@ export const SearchPanel = () => {
     setLoading(true);
     try {
       let query = searchText;
-      let isCoordinate = false;
-
-      // Check if input is coordinate (lat, lon) or (lon, lat)
-      const coordMatch = searchText.match(/^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/);
-
-      if (coordMatch) {
-        const v1 = parseFloat(coordMatch[1]);
-        const v2 = parseFloat(coordMatch[3]);
-
-        if (Math.abs(v1) <= 90 && Math.abs(v2) <= 180) {
-          query = `${v2},${v1}`;
-          isCoordinate = true;
-        }
+      // A coordinate (decimal, DMS or UTM): the exact point first, places near it after
+      const coordinate = parseCoordinate(searchText);
+      const isCoordinate = !!coordinate;
+      const coordinateResults: SearchResult[] = coordinate
+        ? [{
+            id: "coordinate",
+            place_name: `${toDMS(coordinate.lat, true)} ${toDMS(coordinate.lng, false)}`,
+            text: `${coordinate.lat.toFixed(6)}, ${coordinate.lng.toFixed(6)} · UTM ${toUTM(coordinate.lat, coordinate.lng)}`,
+            center: [coordinate.lng, coordinate.lat],
+            place_type: ["coordinate"],
+          }]
+        : [];
+      if (coordinate) {
+        query = `${coordinate.lng},${coordinate.lat}`;
+        // Shown right away; the places near it follow when Mapbox answers
+        setResults(coordinateResults);
+        setActiveIndex(0);
       }
 
       const countryParam = isCoordinate ? "" : "&country=id";
@@ -163,7 +169,7 @@ export const SearchPanel = () => {
 
       // Merge & Deduplicate
       const seen = new Set();
-      const finalResults = [...customResults, ...mapboxResults].filter((item) => {
+      const finalResults = [...coordinateResults, ...customResults, ...mapboxResults].filter((item) => {
         const key = item.id || `${item.center[0]},${item.center[1]}`;
         if (seen.has(key)) return false;
         seen.add(key);
@@ -180,8 +186,15 @@ export const SearchPanel = () => {
   };
 
   const handleSelect = (result: SearchResult) => {
-    setCenter(result.center);
-    setZoom(16);
+    if (result.place_type.includes("coordinate")) {
+      // Straight to the typed point (not the nearest place) and pin it
+      const [lng, lat] = result.center;
+      setSearchedPoint({ lat, lng });
+      triggerFlyTo({ center: result.center, zoom: 16 });
+    } else {
+      setCenter(result.center);
+      setZoom(16);
+    }
     setShowSearch(false);
     setQuery("");
   };
@@ -210,11 +223,14 @@ export const SearchPanel = () => {
 
   if (!showSearch) return null;
 
-  const isCoordinateQuery = /^(-?\d+(\.\d+)?),\s*(-?\d+(\.\d+)?)$/.test(query.trim());
+  const typedCoordinate = parseCoordinate(query);
+  const COORDINATE_KIND: Record<CoordinateKind, string> = { decimal: "decimal degrees", dms: "DMS", utm: "UTM" };
+  const coordinateResults = results.filter((r) => r.place_type.includes("coordinate"));
   const verifiedResults = results.filter((r) => r.place_type.includes("custom"));
-  const placeResults = results.filter((r) => !r.place_type.includes("custom"));
+  const placeResults = results.filter((r) => !r.place_type.includes("custom") && !r.place_type.includes("coordinate"));
 
   const iconFor = (types: string[]) => {
+    if (types.includes("coordinate")) return { icon: <Crosshair size={16} />, tone: "bg-forest-800 text-white border-forest-800" };
     if (types.includes("mountain")) return { icon: <Mountain size={16} />, tone: "bg-ember-50 text-ember-700 border-ember-100" };
     if (types.includes("basecamp")) return { icon: <Tent size={16} />, tone: "bg-forest-50 text-forest-700 border-forest-100" };
     if (types.includes("poi")) return { icon: <MapPin size={16} />, tone: "bg-gold-50 text-gold-700 border-gold-100" };
@@ -274,7 +290,7 @@ export const SearchPanel = () => {
             <input
               ref={inputRef}
               type="text"
-              placeholder="Search mountains, basecamp, or cities..."
+              placeholder="Search places, or coordinates (lat, lon · DMS · UTM)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleInputKeyDown}
@@ -297,9 +313,9 @@ export const SearchPanel = () => {
               ESC
             </kbd>
           </div>
-          {isCoordinateQuery && (
+          {typedCoordinate && (
             <div className="mt-2 flex items-center gap-1.5 px-1 text-[11px] text-forest-700">
-              <Crosshair size={12} /> Coordinate search (Lat, Lon)
+              <Crosshair size={12} /> Coordinate ({COORDINATE_KIND[typedCoordinate.kind]}): press Enter to go there
             </div>
           )}
         </div>
@@ -308,6 +324,14 @@ export const SearchPanel = () => {
         <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar p-2">
           {results.length > 0 ? (
             <div className="space-y-3">
+              {coordinateResults.length > 0 && (
+                <section>
+                  <div className="px-3 pt-1 pb-1.5 text-[10px] font-bold text-forest-700 uppercase tracking-widest flex items-center gap-1.5">
+                    <Crosshair size={12} /> Coordinate
+                  </div>
+                  <ul className="space-y-0.5">{coordinateResults.map(renderResult)}</ul>
+                </section>
+              )}
               {verifiedResults.length > 0 && (
                 <section>
                   <div className="px-3 pt-1 pb-1.5 text-[10px] font-bold text-gold-700 uppercase tracking-widest flex items-center gap-1.5">
@@ -319,7 +343,7 @@ export const SearchPanel = () => {
               {placeResults.length > 0 && (
                 <section>
                   <div className="px-3 pt-1 pb-1.5 text-[10px] font-bold text-sand-500 uppercase tracking-widest">
-                    Places
+                    {coordinateResults.length > 0 ? "Places near this point" : "Places"}
                   </div>
                   <ul className="space-y-0.5">{placeResults.map(renderResult)}</ul>
                 </section>
@@ -331,7 +355,7 @@ export const SearchPanel = () => {
                 <Search size={24} />
               </div>
               <h3 className="text-ink font-semibold mb-1">No locations found</h3>
-              <p className="text-sand-500 text-sm">Try a different keyword, or paste coordinates like <span className="font-mono text-sand-700">-6.77, 106.98</span>.</p>
+              <p className="text-sand-500 text-sm">Try a different keyword, or paste coordinates like <span className="font-mono text-sand-700">-6.77, 106.98</span>, <span className="font-mono text-sand-700">6°46'12"S 106°58'48"E</span> or <span className="font-mono text-sand-700">48S 718000 9251000</span>.</p>
             </div>
           ) : (
             <div className="p-4">
@@ -359,7 +383,7 @@ export const SearchPanel = () => {
                 })}
               </div>
               <p className="mt-4 text-xs text-sand-500">
-                Tip: search by name, or paste coordinates (Lat, Lon).
+                Tip: search by name, or paste coordinates: decimal (-6.77, 106.98), DMS (6°46'12"S 106°58'48"E) or UTM (48S 718000 9251000).
               </p>
             </div>
           )}
