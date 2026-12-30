@@ -12,6 +12,8 @@ describe('SearchPanel', () => {
   const mockSetCenter = vi.fn();
   const mockSetZoom = vi.fn();
   const mockSetShowSearch = vi.fn();
+  const mockTriggerFlyTo = vi.fn();
+  const mockSetSearchedPoint = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -20,6 +22,8 @@ describe('SearchPanel', () => {
       setShowSearch: mockSetShowSearch,
       setCenter: mockSetCenter,
       setZoom: mockSetZoom,
+      triggerFlyTo: mockTriggerFlyTo,
+      setSearchedPoint: mockSetSearchedPoint,
     });
     
     // Mock global fetch with default success
@@ -30,7 +34,7 @@ describe('SearchPanel', () => {
 
   it('renders correctly when showSearch is true', () => {
     render(<SearchPanel />);
-    expect(screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Search places, or coordinates/i)).toBeInTheDocument();
   });
 
   it('does not render when showSearch is false', () => {
@@ -41,7 +45,7 @@ describe('SearchPanel', () => {
 
   it('performs search on input change with debounce', async () => {
     render(<SearchPanel />);
-    const input = screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
 
     // Mock API response
     (globalThis.fetch as any).mockResolvedValue({
@@ -70,7 +74,7 @@ describe('SearchPanel', () => {
 
   it('filters out results irrelevant to Indonesia via API params', async () => {
     render(<SearchPanel />);
-    const input = screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
 
     fireEvent.change(input, { target: { value: 'Gunung' } });
 
@@ -83,7 +87,7 @@ describe('SearchPanel', () => {
 
   it('handles coordinate input correctly', async () => {
     render(<SearchPanel />);
-    const input = screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
 
     // Input "Lat, Lon"
     fireEvent.change(input, { target: { value: '-6.2, 106.8' } });
@@ -99,7 +103,7 @@ describe('SearchPanel', () => {
 
   it('zooms to location on result click', async () => {
     render(<SearchPanel />);
-    const input = screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
 
     (globalThis.fetch as any).mockResolvedValue({
         json: async () => ({
@@ -126,7 +130,7 @@ describe('SearchPanel', () => {
 
   it('selects a result with the keyboard', async () => {
     render(<SearchPanel />);
-    const input = screen.getByPlaceholderText(/Search mountains, basecamp, or cities/i);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
 
     (globalThis.fetch as any).mockResolvedValue({
       json: async () => ({
@@ -145,5 +149,28 @@ describe('SearchPanel', () => {
 
     expect(mockSetCenter).toHaveBeenCalledWith([107.61, -6.91]);
     expect(mockSetShowSearch).toHaveBeenCalledWith(false);
+  });
+
+  it('goes straight to a typed coordinate (UTM, DMS) and pins it', async () => {
+    render(<SearchPanel />);
+    const input = screen.getByPlaceholderText(/Search places, or coordinates/i);
+
+    // UTM in the app's own format: Monas, Jakarta
+    fireEvent.change(input, { target: { value: '48S 702183 mE 9317059 mN' } });
+    expect(screen.getByText(/Coordinate \(UTM\)/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/6°10'31/)).toBeInTheDocument(), { timeout: 2000 });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockTriggerFlyTo).toHaveBeenCalledTimes(1);
+    const { center, zoom } = mockTriggerFlyTo.mock.calls[0][0];
+    expect(center[0]).toBeCloseTo(106.8272, 3);
+    expect(center[1]).toBeCloseTo(-6.1754, 3);
+    expect(zoom).toBe(16);
+    expect(mockSetSearchedPoint).toHaveBeenCalledWith({ lat: center[1], lng: center[0] });
+    expect(mockSetCenter).not.toHaveBeenCalled(); // not the nearest place's centre
+
+    // DMS is recognised as well
+    mockTriggerFlyTo.mockClear();
+    fireEvent.change(input, { target: { value: `6°12'31.7"S 106°50'44.2"E` } });
+    expect(screen.getByText(/Coordinate \(DMS\)/)).toBeInTheDocument();
   });
 });
